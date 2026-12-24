@@ -1,0 +1,11 @@
+fastapi>=0.115,<1
+uvicorn
+starlette
+SQLAlchemy>=2,<3
+pydantic[email]>=2,<3
+PyJWT>=2.10,<3
+pwdlib[argon2]
+python-dotenv
+Faker
+pytest
+httpx
