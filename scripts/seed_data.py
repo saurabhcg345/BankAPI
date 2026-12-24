@@ -4,22 +4,31 @@ from random import Random
 from faker import Faker
 from sqlalchemy import func, select
 
-from app.config import ROOT
+from app.config import DATABASE, PRODUCTION
 from app.database import Base, connect, writer
 from app.models import Account, Customer, Transaction, User
-from app.security import passwords
+from app.security import SEED_ROLES, passwords, seed_credentials
 from app.services.ledger import post
 
 
 def seed(db):
+    credentials = seed_credentials()
     if db.scalar(select(Transaction.id).where(Transaction.reference == "BANK-DEMO-0001")):
+        if PRODUCTION:
+            users = {user.username: user for user in db.scalars(select(User))}
+            if {name: user.role for name, user in users.items()} != SEED_ROLES:
+                raise RuntimeError("Unexpected production user set")
+            for name, user in users.items():
+                if not passwords.verify(credentials[name], user.password_hash):
+                    user.password_hash = passwords.hash(credentials[name])
+            db.commit()
         return
     fake = Faker("en_IN")
     fake.seed_instance(42)
     rng = Random(42)
-    for username in ("admin", "teller1", "teller2"):
-        db.add(User(username=username, role="Admin" if username == "admin" else "Teller",
-                    password_hash=passwords.hash("DemoBank!42")))
+    for username, role in SEED_ROLES.items():
+        db.add(User(username=username, role=role,
+                    password_hash=passwords.hash(credentials[username])))
     customers = [Customer(name=fake.name(), email=f"demo{i}@example.com", phone=str(9000000000 + i))
                  for i in range(100)]
     db.add_all(customers)
@@ -60,7 +69,7 @@ def verify(db):
 
 
 if __name__ == "__main__":
-    engine = connect(ROOT / "bank.db")
+    engine = connect(DATABASE)
     Base.metadata.create_all(engine)
     with writer(engine) as db:
         seed(db)

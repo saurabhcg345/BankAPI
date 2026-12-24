@@ -1,11 +1,11 @@
 # BankAPI V1.0
 
-**BankAPI is an educational banking simulation using synthetic data. It is not a production banking system.** Use it to practice REST API development and independent QA testing. Never enter real customer details, move real money or expose the demo server to the public internet.
+**BankAPI is an educational banking simulation using synthetic data. It is not a production banking system.** Use it to practice REST API development and independent QA testing. Never enter real customer details, move real money or expose the local development configuration to the public internet.
 
 ## Features
 
-- 23 HTTP operations for authentication, customers, accounts, payments and service health.
-- JWT bearer authentication and Argon2 password hashing. Registration creates Tellers. Only Admins can delete customers or manage account status.
+- 23 local HTTP operations for authentication, customers, accounts, payments and service health.
+- JWT bearer authentication and Argon2 password hashing. Local registration creates Tellers. Production disables registration. Only Admins can delete customers or manage account status.
 - Savings and Current accounts with Active, Frozen and Closed states. The API rejects overdrafts, self-transfers and transactions involving inactive accounts.
 - Atomic INR transfers, integer paise storage, timestamped history and searchable, paginated lists.
 - A repeatable seed dataset, isolated pytest suite and Postman package for two testers.
@@ -66,7 +66,48 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Use ipconfig to find the host's private IPv4 address. The other tester uses http://<host-ip>:8000/docs and http://<host-ip>:8000/api/v1. Restrict inbound TCP 8000 to the tester on the private network. Do not forward ports, expose publicly or use real passwords. HTTP is unencrypted and public registration grants Teller access.
 
-## Demo credentials
+## Render hosting for an educational simulation
+
+Use one Linux Python 3.12 web service with a writable project directory. Keep all data synthetic. The production setting restricts access to three preconfigured users. It does not make this application suitable for real banking. Use HTTPS for every remote request. The API has no built-in login rate limiter. Restrict access and apply login rate limits at the network edge before public exposure.
+
+### Environment
+
+Set these values in the service environment before starting. Keep secrets out of source control, build commands, screenshots and shared Postman exports.
+
+| Variable | Production setting |
+| --- | --- |
+| `APP_ENV` | `production`. Startup fails if the Render marker `RENDER` is present without production mode. |
+| `JWT_SECRET` | A unique random signing key. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"` on a trusted machine. At least 32 characters and 12 distinct characters are required. |
+| `ADMIN_PASSWORD` | Private password for admin |
+| `TELLER1_PASSWORD` | Private password for teller1 |
+| `TELLER2_PASSWORD` | Private password for teller2 |
+| `TOKEN_MINUTES` | Optional positive integer, default 60 |
+
+Generate each password independently with a password manager. Use 16 to 128 characters, at least eight distinct characters and three of uppercase, lowercase, digits and symbols. Whitespace, the demo password prefix DemoBank, duplicate passwords and reuse of the signing key are rejected. Production selected via the service environment skips the local .env file.
+
+### Build and start
+
+Build command
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+Start command
+
+```sh
+python -m scripts.seed_data && exec python -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1
+```
+
+Set the health check path to `/health`. Seed at runtime on every start so the database is created on the same filesystem as the server. A failed seed stops the command before Uvicorn starts.
+
+Production uses `bank.production.db`, separate from local `bank.db`. **Ephemeral storage can lose all changes when an instance restarts or is replaced.** An empty database receives fresh synthetic data. Do not scale across instances or rely on this storage for durable records. If the file survives, seeding preserves banking data and updates changed passwords. Startup verifies the three accounts, roles and passwords. Rotate JWT_SECRET as well to invalidate outstanding tokens after a credential change.
+
+For a hosted smoke check, confirm `GET /health` returns HTTP 200, registration is absent from `/docs` and `POST /api/v1/auth/register` returns 404. Use a private credential for `POST /api/v1/auth/login`, then verify the role with `GET /api/v1/auth/me`. The full Postman workflow assumes local registration and demo credentials. Run it only in development.
+
+## Local demo credentials
+
+Local seeding uses the following defaults when the corresponding password variables are empty. Override them before the first seed to customize local passwords. Rerunning a local seed preserves existing users.
 
 **These credentials are public. Never use them in a public deployment or reuse them for other services.** Anyone with access to the demo can log in as Admin.
 

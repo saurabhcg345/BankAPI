@@ -4,10 +4,11 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
-from .config import ROOT
+from .config import DATABASE, PRODUCTION
 from .database import Base, connect
 from .dependencies import DB
 from .routers import auth, banking
@@ -20,12 +21,16 @@ def create_app(path):
         app.state.engine = connect(path)
         try:
             Base.metadata.create_all(app.state.engine)
+            if PRODUCTION:
+                from .security import verify_production_users
+                with Session(app.state.engine) as db:
+                    verify_production_users(db)
             yield
         finally:
             app.state.engine.dispose()
 
     api = FastAPI(title="BankAPI", version="1.0", lifespan=lifespan,
-                  description="Local INR sandbox. Login and paste the JWT into Authorize.")
+                  description="Educational INR sandbox. Login and paste the JWT into Authorize.")
 
     @api.exception_handler(RequestValidationError)
     async def validation(request, exc):
@@ -61,4 +66,4 @@ def create_app(path):
     return api
 
 
-app = create_app(ROOT / "bank.db")
+app = create_app(DATABASE)

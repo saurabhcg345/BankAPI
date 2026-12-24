@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
+from ..config import PRODUCTION
 from ..dependencies import DB, current, save
 from ..models import User
 from ..schemas import Login, Profile, Token
@@ -9,10 +10,13 @@ from ..security import issue, passwords
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("/register", response_model=Profile, status_code=201)
 def register(data: Login, db: DB):
     """Create a Teller. Usernames are case insensitive."""
     return save(db, User(username=data.username.lower(), password_hash=passwords.hash(data.password)))
+
+
+if not PRODUCTION:
+    router.add_api_route("/register", register, methods=["POST"], response_model=Profile, status_code=201)
 
 
 @router.post("/login", response_model=Token)
